@@ -3,18 +3,19 @@
 #----------Default Values----------#
 subj_pattern=".*[0-9]{4}_[a-z]{2}[0-9]{3}.*"
 cwd=$(pwd)
+dcm2nii_dir="$(dirname "$0")"
 #----------------------------------#
 
 Help() {
 	# Display Help Message
 	cat <<EOF
 Usage: ${0##*/} [options]
- 	
+
 Options:
 	-d <arg>    Set directory to search (default: current directory)
 	-s <arg>    Search pattern to use (default: .*[0-9]{4}_[a-z]{2}[0-9]{3}.*)
 	-h          Displays this help message
-	
+
 Examples:
 	${0##*/}
 	${0##*/} -s 20250101_ab123
@@ -53,6 +54,18 @@ parse_args() {
 
 }
 
+
+dcm2nii_check() {
+    if [[ ! -f "${dcm2nii_dir}"/dcm2niix ]]; then
+        printf "\nNo dcm2niix binary found in dcm2nii_dir: %s\n\n" "$(readlink -f "${dcm2nii_dir}")"
+        printf "\ndcm2niix binary can be downloaded from: https://github.com/rordenlab/dcm2niix/releases/latest\n\n"
+        exit 1
+    else
+        return 0
+    fi
+}
+
+
 gather_files() {
 	# Set subj_pattern matched dirs inside cwd to array
 	mapfile -t subjects < <(find "${cwd}" -maxdepth 1 -type d -regextype posix-extended -regex "${subj_pattern}")
@@ -81,10 +94,11 @@ check_nifti() {
 tonifti() {
 	local output_dir="${1}"
 	local dicom_dir="${2}"
-	/home1/rtc29/.local/bin/dcm2niix -f %i_%p_S%s -z y -o "${output_dir}" "${dicom_dir}"
+	"${dcm2nii_dir}"/dcm2niix -f %i_%p_S%s -z y -o "${output_dir}" "${dicom_dir}"
 }
 
 main() {
+    dcm2nii_check
 	parse_args "${@}"
 	gather_files
 	for i in "${subjects[@]}"; do
