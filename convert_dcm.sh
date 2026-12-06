@@ -9,27 +9,38 @@ dcm2nii_dir="$(dirname "$0")"
 Help() {
 	# Display Help Message
 	cat <<EOF
+
 Usage: ${0##*/} [options]
 
 Options:
-	-d <arg>    Set directory to search (default: current directory)
-	-s <arg>    Search pattern to use (default: .*[0-9]{4}_[a-z]{2}[0-9]{3}.*)
-	-h          Displays this help message
+    -b <arg>    Set directory to find dcm2niix binary (default: directory script is in)
+    -d <arg>    Set directory to search (default: current directory)
+    -s <arg>    Search pattern to use (default: .*[0-9]{4}_[a-z]{2}[0-9]{3}.*)
+    -h          Displays this help message
 
 Examples:
-	${0##*/}
-	${0##*/} -s 20250101_ab123
-	${0##*/} -d /path/to/data
-	${0##*/} -d /path/to/data -s 20250101_ab123
+    ${0##*/}
+    ${0##*/} -s 20250101_ab123
+    ${0##*/} -d /path/to/folder/to/search
+    ${0##*/} -d /path/to/folder/to/search -s 20250101_ab123
+    ${0##*/} -b /path/to/dcm2niix/folder -d /path/to/folder/to/search -s 20250101_ab123
+
 EOF
 }
 
 parse_args() {
-	while getopts "hd:s:" option; do
+	while getopts "hb:d:s:" option; do
 		case "${option}" in
 		h)
 			Help
 			exit 1
+			;;
+		b)
+			if [[ -z "${OPTARG}" ]]; then
+				printf "\n-b requires a non-empty argument\n\n"
+				exit 1
+			fi
+			dcm2nii_dir="${OPTARG}"
 			;;
 		d)
 			if [[ -z "${OPTARG}" ]]; then
@@ -59,7 +70,25 @@ dcm2nii_check() {
     if [[ ! -f "${dcm2nii_dir}"/dcm2niix ]]; then
         printf "\nNo dcm2niix binary found in dcm2nii_dir: %s\n\n" "$(readlink -f "${dcm2nii_dir}")"
         printf "\ndcm2niix binary can be downloaded from: https://github.com/rordenlab/dcm2niix/releases/latest\n\n"
-        exit 1
+        read -r -p "Would you like to download the latest binary now? (y/n) " ans
+        if [[ "${ans}" = "Y" || "${ans}" = "y" ]]; then
+            if command -v curl >/dev/null 2>&1; then
+                curl -fL -o "/tmp/dcm.zip" https://github.com/rordenlab/dcm2niix/releases/latest/download/dcm2niix_lnx.zip
+            elif command -v wget >/dev/null 2>&1; then
+                wget -o "/tmp/dcm.zip" https://github.com/rordenlab/dcm2niix/releases/latest/download/dcm2niix_lnx.zip
+            else
+                printf "\nError: Neither curl nor wget are installed, cannot fetch binary\n"
+                exit 1
+            fi
+            if command -v unzip >/dev/null 2>&1; then
+                unzip "/tmp/dcm.zip" -d "${dcm2nii_dir}" && rm "/tmp/dcm.zip"
+            else
+                printf "\nError: unzip not installed, cannot unzip binary\n"
+                exit 1
+            fi
+        else
+            exit 1
+        fi
     else
         return 0
     fi
@@ -98,8 +127,8 @@ tonifti() {
 }
 
 main() {
-    dcm2nii_check
 	parse_args "${@}"
+	dcm2nii_check
 	gather_files
 	for i in "${subjects[@]}"; do
 		printf "\nRunning for %s\n" "${i}"
